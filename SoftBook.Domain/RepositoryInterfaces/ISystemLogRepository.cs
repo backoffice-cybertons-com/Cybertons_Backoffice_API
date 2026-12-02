@@ -19,5 +19,14 @@ namespace SoftBook.Domain.RepositoryInterfaces
             int companyId,
             DateTime fromDate,
             DateTime toDate);
+
+        Task<List<SystemLogUserDetailsDto>> GetUserDetailsAsync(
+            int companyId,
+            int userId,
+            DateTime fromDate,
+            DateTime toDate,
+            string actionType,
+            int pageNumber = 1,
+            int pageSize = 5);
     }
 }

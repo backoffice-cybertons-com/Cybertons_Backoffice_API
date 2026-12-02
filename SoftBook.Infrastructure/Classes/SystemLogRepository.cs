@@ -51,42 +51,30 @@ namespace SoftBook.Infrastructure.Classes
         }
 
         public async Task<List<SystemLogDatewiseSummaryDto>> GetDatewiseSummaryAsync(
-            int companyId,
-            DateTime fromDate,
-            DateTime toDate)
+     int companyId,
+     DateTime fromDate,
+     DateTime toDate)
         {
             return await ExecuteReaderAsync(@"
-                SELECT
-                    sl.user_id,
-                    COALESCE(MAX(u.username), MAX(u.full_name), '') AS username,
-                    COALESCE(SUM(CASE WHEN UPPER(TRIM(sl.action_type)) = 'LOGIN' THEN 1 ELSE 0 END), 0) AS login_count,
-                    COALESCE(SUM(CASE WHEN UPPER(TRIM(sl.action_type)) = 'LOGOUT' THEN 1 ELSE 0 END), 0) AS logout_count,
-                    COALESCE(SUM(CASE
-                        WHEN UPPER(TRIM(sl.action_type)) = 'ADD'
-                         AND LOWER(TRIM(COALESCE(sl.module_name, ''))) = 'tab_sale_pur'
-                        THEN 1 ELSE 0 END), 0) AS add_count,
-                    COALESCE(SUM(CASE
-                        WHEN UPPER(TRIM(sl.action_type)) = 'EDIT'
-                         AND LOWER(TRIM(COALESCE(sl.module_name, ''))) = 'tab_sale_pur'
-                        THEN 1 ELSE 0 END), 0) AS edit_count,
-                    COALESCE(SUM(CASE
-                        WHEN UPPER(TRIM(sl.action_type)) = 'DELETE'
-                         AND LOWER(TRIM(COALESCE(sl.module_name, ''))) = 'tab_sale_pur'
-                        THEN 1 ELSE 0 END), 0) AS delete_count
-                FROM public.tab_system_log sl
-                LEFT JOIN public.tab_user_master u
-                    ON u.user_id = sl.user_id
-                   AND u.company_id = @p_company_id
-                WHERE sl.company_id = @p_company_id
-                  AND sl.log_time::date BETWEEN @p_from_date AND @p_to_date
-                  AND sl.user_id IS NOT NULL
-                GROUP BY sl.user_id
-                ORDER BY username",
+        SELECT *
+        FROM public.fn_system_log_datewise_summary(
+            @p_company_id,
+            @p_from_date,
+            @p_to_date
+        )",
                 cmd =>
                 {
                     cmd.Parameters.AddWithValue("p_company_id", companyId);
-                    cmd.Parameters.Add(new NpgsqlParameter("p_from_date", NpgsqlTypes.NpgsqlDbType.Date) { Value = fromDate.Date });
-                    cmd.Parameters.Add(new NpgsqlParameter("p_to_date", NpgsqlTypes.NpgsqlDbType.Date) { Value = toDate.Date });
+
+                    cmd.Parameters.Add(new NpgsqlParameter("p_from_date", NpgsqlTypes.NpgsqlDbType.Date)
+                    {
+                        Value = fromDate.Date
+                    });
+
+                    cmd.Parameters.Add(new NpgsqlParameter("p_to_date", NpgsqlTypes.NpgsqlDbType.Date)
+                    {
+                        Value = toDate.Date
+                    });
                 },
                 reader => new SystemLogDatewiseSummaryDto
                 {
@@ -97,6 +85,60 @@ namespace SoftBook.Infrastructure.Classes
                     AddCount = Convert.ToInt32(reader["add_count"]),
                     EditCount = Convert.ToInt32(reader["edit_count"]),
                     DeleteCount = Convert.ToInt32(reader["delete_count"])
+                },
+                CommandType.Text);
+        }
+
+        public async Task<List<SystemLogUserDetailsDto>> GetUserDetailsAsync(
+            int companyId,
+            int userId,
+            DateTime fromDate,
+            DateTime toDate,
+            string actionType,
+            int pageNumber = 1,
+            int pageSize = 5)
+        {
+            return await ExecuteReaderAsync(@"
+        SELECT *
+        FROM public.fn_system_log_user_details(
+            @p_company_id,
+            @p_user_id,
+            @p_from_date,
+            @p_to_date,
+            @p_action_type,
+            @p_page_number,
+            @p_page_size
+        )",
+                cmd =>
+                {
+                    cmd.Parameters.AddWithValue("p_company_id", companyId);
+                    cmd.Parameters.AddWithValue("p_user_id", userId);
+                    cmd.Parameters.Add(new NpgsqlParameter("p_from_date", NpgsqlTypes.NpgsqlDbType.Date)
+                    {
+                        Value = fromDate.Date
+                    });
+                    cmd.Parameters.Add(new NpgsqlParameter("p_to_date", NpgsqlTypes.NpgsqlDbType.Date)
+                    {
+                        Value = toDate.Date
+                    });
+                    cmd.Parameters.AddWithValue("p_action_type", actionType);
+                    cmd.Parameters.AddWithValue("p_page_number", pageNumber);
+                    cmd.Parameters.AddWithValue("p_page_size", pageSize);
+                },
+                reader => new SystemLogUserDetailsDto
+                {
+                    Username = reader["username"]?.ToString() ?? string.Empty,
+                    InvNo = reader["inv_no"] == DBNull.Value ? null : reader["inv_no"]?.ToString(),
+                    InvDate = reader["inv_date"] == DBNull.Value ? null : Convert.ToDateTime(reader["inv_date"]),
+                    LogId = Convert.ToInt64(reader["log_id"]),
+                    LogTime = reader["log_time"] == DBNull.Value ? null : Convert.ToDateTime(reader["log_time"]),
+                    ModuleName = reader["module_name"] == DBNull.Value ? null : reader["module_name"]?.ToString(),
+                    Message = reader["message"] == DBNull.Value ? null : reader["message"]?.ToString(),
+                    UserId = Convert.ToInt32(reader["user_id"]),
+                    ActionType = reader["action_type"] == DBNull.Value ? null : reader["action_type"]?.ToString(),
+                    CompanyId = Convert.ToInt32(reader["company_id"]),
+                    SpUniqueCode = reader["sp_unique_code"] == DBNull.Value ? null : Convert.ToInt32(reader["sp_unique_code"]),
+                    TotalRecords = Convert.ToInt32(reader["total_records"])
                 },
                 CommandType.Text);
         }

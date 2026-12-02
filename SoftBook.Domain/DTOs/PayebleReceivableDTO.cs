@@ -25,6 +25,7 @@ namespace SoftBook.Domain.DTOs
         public decimal Weekly { get; set; }
         public decimal Monthly { get; set; }
         public decimal MonthlyTerm { get; set; }
+        public int LastSaleDay { get; set; }
 
         public string? Kam { get; set; }
         public string? RecoveryAgent { get; set; }

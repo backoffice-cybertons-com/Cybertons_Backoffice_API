@@ -31,6 +31,15 @@ namespace SoftBook.Application.Classes
             return _dashboardRepository.GetCashBankPartyDetailsAsync(companyId, fromDate.Date, toDate.Date, accountGroup.Trim());
         }
 
+        public Task<List<WeeklyTermsDetailDto>> GetOutstandingWeeklyTermsDetailsAsync(int companyId, DateTime asOfDate, string partyType, string termsRange)
+        {
+            return _dashboardRepository.GetOutstandingWeeklyTermsDetailsAsync(
+                companyId,
+                asOfDate.Date,
+                partyType.Trim(),
+                termsRange.Trim());
+        }
+
         public async Task<string> GetDashboardDataAsync(DashboardRequestDto request)
         {
             ApplyDashboardDateRange(request);
@@ -85,6 +94,16 @@ namespace SoftBook.Application.Classes
             {
                 var outstandingNoInvoiceJson = await _dashboardRepository.GetOutstandingNoInvoiceAsync(request);
                 dashboardJson = MergeOutstandingNoInvoice(dashboardJson, outstandingNoInvoiceJson);
+            }
+            catch
+            {
+                // Keep dashboard data if outstanding-without-invoice query fails.
+            }
+
+            try
+            {
+                var outstandingNoInvoiceJson = await _dashboardRepository.GetOutstandingWeeklyTermsAsync(request);
+                dashboardJson = MergeOutstandingWeeklyTerms(dashboardJson, outstandingNoInvoiceJson);
             }
             catch
             {
@@ -352,6 +371,20 @@ namespace SoftBook.Application.Classes
             if (data != null)
             {
                 dashboard["outstanding_no_invoice"] = data.DeepClone();
+            }
+
+            return dashboard.ToJsonString();
+        }
+
+        private static string MergeOutstandingWeeklyTerms(string dashboardJson, string outstandingJson)
+        {
+            var dashboard = JsonNode.Parse(string.IsNullOrWhiteSpace(dashboardJson) ? "{}" : dashboardJson) as JsonObject
+                ?? new JsonObject();
+            var data = JsonNode.Parse(string.IsNullOrWhiteSpace(outstandingJson) ? "{}" : outstandingJson);
+
+            if (data != null)
+            {
+                dashboard["outstanding_weekly_terms"] = data.DeepClone();
             }
 
             return dashboard.ToJsonString();

@@ -186,6 +186,77 @@ namespace SoftBook.Infrastructure.Classes
                 ?? "{\"party_count\":0,\"total_outstanding\":0,\"parties\":[]}";
         }
 
+
+
+        public async Task<string> GetOutstandingWeeklyTermsAsync(
+         DashboardRequestDto request)
+        {
+            var asOfDate = request.ToDate?.Date
+                ?? DashboardDateHelper.GetBusinessToday();
+
+            const string sql = @"
+        SELECT COALESCE(
+            json_agg(row_to_json(t)),
+            '[]'::json
+        )::text
+        FROM public.fn_customer_outstanding_weekly_terms_summary(
+            @p_company_id,
+            @p_as_of_date,
+            'Customer'
+        ) t;";
+
+            return await ExecuteScalarAsync<string>(sql, cmd =>
+            {
+                cmd.Parameters.AddWithValue(
+                    "p_company_id",
+                    request.CompanyId
+                );
+
+                cmd.Parameters.Add(new NpgsqlParameter(
+                    "p_as_of_date",
+                    NpgsqlTypes.NpgsqlDbType.Date)
+                {
+                    Value = asOfDate
+                });
+
+            }, CommandType.Text) ?? "[]";
+        }
+
+        public async Task<List<WeeklyTermsDetailDto>> GetOutstandingWeeklyTermsDetailsAsync(
+            int companyId,
+            DateTime asOfDate,
+            string partyType,
+            string termsRange)
+        {
+            const string sql = @"
+        SELECT *
+        FROM public.fn_customer_outstanding_weekly_terms_details(
+            @p_company_id,
+            @p_as_of_date,
+            @p_party_type,
+            @p_terms_range
+        );";
+
+            return await ExecuteRawQueryAsync(sql, cmd =>
+            {
+                cmd.Parameters.AddWithValue("p_company_id", companyId);
+                cmd.Parameters.Add(new NpgsqlParameter("p_as_of_date", NpgsqlTypes.NpgsqlDbType.Date)
+                {
+                    Value = asOfDate.Date
+                });
+                cmd.Parameters.AddWithValue("p_party_type", partyType);
+                cmd.Parameters.AddWithValue("p_terms_range", termsRange);
+            }, reader => new WeeklyTermsDetailDto
+            {
+                PartyId = reader["party_id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["party_id"]),
+                DisplayName = reader["display_name"] == DBNull.Value ? null : reader["display_name"].ToString(),
+                Contact = reader["contact"] == DBNull.Value ? null : reader["contact"].ToString(),
+                Outstanding = reader["outstanding"] == DBNull.Value ? 0 : Convert.ToDecimal(reader["outstanding"]),
+                Weekly = reader["weekly"] == DBNull.Value ? null : Convert.ToString(reader["weekly"]),
+                Terms = reader["terms"] == DBNull.Value ? null : Convert.ToString(reader["terms"])
+            });
+        }
+
         public async Task<List<CashBankPartyDetailDto>> GetCashBankPartyDetailsAsync(int companyId, DateTime fromDate, DateTime toDate, string accountGroup)
         {
             const string sql = "SELECT * FROM public.fn_dashboard_cash_bank_party_details(@p_company_id, @p_from_date, @p_to_date, @p_account_group);";
